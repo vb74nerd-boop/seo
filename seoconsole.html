@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SEOCONSOLE — AI SEO Agent Console</title>
+<meta name="description" content="Single-file AI SEO agent console with live Google Search grounding, citation chips, and pluggable LLM providers.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232dd4bf'/><text x='16' y='21' font-size='14' font-family='sans-serif' font-weight='700' text-anchor='middle' fill='%2304121a'>S</text></svg>">
+<style>
+:root{
+  --bg:#0a0e14;--panel:#0f151d;--panel2:#141c26;--border:#1e2a38;--border2:#2a3849;
+  --text:#e7eef6;--muted:#8fa0b3;--accent:#2dd4bf;--accent-dim:rgba(45,212,191,.14);
+  --amber:#f5b04c;--amber-dim:rgba(245,176,76,.14);--red:#ef6a6a;--red-dim:rgba(239,106,106,.12);
+  --radius:12px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font:15px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif;background:var(--bg);color:var(--text)}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+input,select,textarea{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:9px 12px;outline:none;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--accent)}
+a{color:var(--accent)}
+.app{display:flex;height:100vh;overflow:hidden}
+
+/* ---------- sidebar ---------- */
+.sidebar{width:264px;flex-shrink:0;background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:18px 14px;gap:12px;z-index:40}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.1em;font-size:16px}
+.logo{width:28px;height:28px;border-radius:8px;background:linear-gradient(135deg,#2dd4bf,#0ea5e9);color:#04121a;font-weight:900;display:flex;align-items:center;justify-content:center;font-size:15px;flex-shrink:0}
+.badge{font-size:10px;letter-spacing:.14em;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:2px 8px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:9px;padding:9px 14px;font-weight:600;border:1px solid var(--border);background:var(--panel2);transition:filter .15s}
+.btn:hover{filter:brightness(1.2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#04121a}
+.btn.ghost{background:transparent}
+.btn.icon{padding:6px 11px}
+.new-chat{width:100%}
+.hist-label{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);padding:2px 6px 0}
+.history{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:4px;margin:0 -6px;padding:0 6px;min-height:60px}
+.hist-item{padding:8px 10px;border-radius:8px;color:var(--muted);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
+.hist-item:hover{background:var(--panel2);color:var(--text)}
+.hist-item.active{background:var(--accent-dim);color:var(--accent)}
+.hist-empty{color:var(--muted);font-size:12.5px;padding:8px 10px}
+.side-foot{border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:10px}
+.mode-pill{font-size:12px;font-weight:700;padding:7px 10px;border-radius:999px;text-align:center;border:1px solid var(--border);color:var(--muted)}
+.mode-pill.ok{color:var(--accent);background:var(--accent-dim);border-color:transparent}
+.mode-pill.warn,.mode-pill.demo{color:var(--amber);background:var(--amber-dim);border-color:transparent}
+
+/* ---------- main ---------- */
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.topbar{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--border);background:rgba(15,21,29,.72)}
+.topbar h1{font-size:15px;font-weight:700;letter-spacing:.04em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.provider-chip{font-size:11px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:4px 10px;flex-shrink:0}
+.menu-btn{display:none}
+.chat{flex:1;overflow-y:auto;padding:24px 20px 8px}
+.chat-inner{max-width:820px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.msg{border-radius:var(--radius);padding:14px 16px;max-width:92%}
+.msg.user{align-self:flex-end;background:var(--accent-dim);border:1px solid rgba(45,212,191,.25);border-top-right-radius:4px}
+.msg.assistant{align-self:flex-start;background:var(--panel2);border:1px solid var(--border);border-top-left-radius:4px;width:100%}
+.msg.error{border-color:rgba(239,106,106,.4);background:var(--red-dim)}
+.msg-head{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:8px}
+.msg-body p{margin:0 0 10px}
+.msg-body p:last-child{margin-bottom:0}
+.msg-body h3,.msg-body h4{margin:14px 0 8px;font-size:15px}
+.msg-body h3{font-size:16px}
+.msg-body h3:first-child,.msg-body h4:first-child{margin-top:0}
+.msg-body ul,.msg-body ol{margin:0 0 10px 22px;display:flex;flex-direction:column;gap:4px}
+.msg-body code,.hint code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;background:#0a0f16;border:1px solid var(--border);border-radius:5px;padding:1px 5px}
+.msg-body pre{background:#0a0f16;border:1px solid var(--border);border-radius:8px;padding:12px;overflow-x:auto;margin:0 0 10px}
+.msg-body pre code{background:none;border:none;padding:0}
+.cite{display:inline-block;min-width:15px;text-align:center;margin:0 1px;font-size:10.5px;font-weight:700;background:var(--accent-dim);color:var(--accent);border-radius:5px;padding:1px 4px;text-decoration:none;vertical-align:1.5px}
+.sources{margin-top:10px;border-top:1px dashed var(--border);padding-top:8px}
+.sources summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-weight:600}
+.sources ol{margin:8px 0 0 20px;display:flex;flex-direction:column;gap:5px;font-size:13px}
+.sources li::marker{color:var(--accent)}
+.typing{display:inline-flex;gap:5px;align-items:center;padding:4px 2px}
+.typing span{width:7px;height:7px;border-radius:50%;background:var(--muted);animation:blink 1.2s infinite}
+.typing span:nth-child(2){animation-delay:.2s}
+.typing span:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+
+/* ---------- welcome ---------- */
+.welcome{max-width:640px;margin:36px auto 0}
+.welcome h2{font-size:22px;margin-bottom:10px;letter-spacing:.01em}
+.grad{background:linear-gradient(90deg,#2dd4bf,#0ea5e9);-webkit-background-clip:text;background-clip:text;color:transparent}
+.welcome>p{color:var(--muted);margin-bottom:14px}
+.note{border:1px solid rgba(245,176,76,.35);background:var(--amber-dim);color:var(--amber);border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:16px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--border);background:var(--panel2);border-radius:999px;padding:7px 13px;font-size:13px;color:var(--muted)}
+.chip:hover{color:var(--accent);border-color:var(--accent)}
+
+/* ---------- composer ---------- */
+.composer-wrap{padding:14px 20px 18px}
+.composer{max-width:820px;margin:0 auto;display:flex;gap:10px;align-items:flex-end;background:var(--panel2);border:1px solid var(--border2);border-radius:14px;padding:10px}
+.composer:focus-within{border-color:var(--accent)}
+.composer textarea{background:none;border:none;resize:none;min-height:26px;max-height:160px;padding:4px 6px}
+.composer .send{background:var(--accent);color:#04121a;border-radius:9px;padding:9px 16px;font-weight:700;flex-shrink:0}
+.composer .send:hover{filter:brightness(1.1)}
+
+/* ---------- modal ---------- */
+.backdrop{position:fixed;inset:0;background:rgba(4,8,12,.6);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;z-index:60;padding:20px}
+.backdrop.hidden{display:none}
+.modal{width:520px;max-width:100%;max-height:90vh;overflow-y:auto;background:var(--panel);border:1px solid var(--border2);border-radius:16px;padding:22px}
+.modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.modal-head h2{font-size:17px}
+.field{display:block;margin-top:12px}
+.field span{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600;letter-spacing:.03em}
+.hint{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.5}
+.modal-foot{display:flex;justify-content:space-between;gap:10px;margin-top:20px}
+.hidden{display:none}
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:35;display:none}
+.scrim.show{display:block}
+
+@media(max-width:820px){
+  .sidebar{position:fixed;left:0;top:0;bottom:0;transform:translateX(-105%);transition:transform .25s ease;box-shadow:0 8px 40px rgba(0,0,0,.55)}
+  .sidebar.open{transform:none}
+  .menu-btn{display:inline-flex}
+  .msg{max-width:100%}
+  .chat{padding:16px 12px 6px}
+  .composer-wrap{padding:10px 12px 14px}
+  .modal-foot{flex-direction:column-reverse}
+  .modal-foot .btn{width:100%}
+}
+</style>
+</head>
+<body>
+<div class="scrim" id="scrim"></div>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><span class="logo">S</span>SEOCONSOLE&nbsp;<span class="badge">BETA</span></div>
+    <button class="btn new-chat" id="newChatBtn">+ New conversation</button>
+    <div class="hist-label">History</div>
+    <div class="history" id="historyList"></div>
+    <div class="side-foot">
+      <div class="mode-pill demo" id="modePill">Demo mode</div>
+      <button class="btn" id="settingsBtn">Settings</button>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <button class="btn icon menu-btn" id="menuBtn" aria-label="Toggle menu">&#9776;</button>
+      <h1>SEO Agent Console</h1>
+      <span class="provider-chip" id="providerChip">demo</span>
+    </header>
+    <div class="chat" id="chat"><div class="chat-inner" id="chatInner"></div></div>
+    <div class="composer-wrap">
+      <form class="composer" id="composer" autocomplete="off">
+        <textarea id="input" rows="1" placeholder="Ask about audits, keywords, competitors, backlinks..."></textarea>
+        <button class="send" type="submit" id="sendBtn">Send</button>
+      </form>
+    </div>
+  </main>
+</div>
+
+<div class="backdrop hidden" id="backdrop">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Settings">
+    <div class="modal-head"><h2>Settings</h2><button class="btn icon" id="closeSettings" aria-label="Close">&times;</button></div>
+    <label class="field"><span>Provider</span>
+      <select id="fProvider">
+        <option value="demo">Demo mode — no key, canned answers</option>
+        <option value="gemini">Google Gemini API — live Google Search grounding + citations</option>
+        <option value="custom">Custom OpenAI-compatible endpoint</option>
+      </select>
+    </label>
+    <div class="group hidden" id="gGemini">
+      <label class="field"><span>Gemini API key</span><input id="fGeminiKey" type="password" autocomplete="off" placeholder="AIza..."></label>
+      <p class="hint">Free keys at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>. Every answer is grounded in live Google Search results and rendered with inline citation chips. The key is stored only in this browser (localStorage) and sent only to Google's API.</p>
+    </div>
+    <div class="group hidden" id="gCustom">
+      <label class="field"><span>Base URL</span><input id="fBaseUrl" placeholder="http://127.0.0.1:31416/v1"></label>
+      <label class="field"><span>API key / bearer token (optional)</span><input id="fApiKey" type="password" autocomplete="off" placeholder="Leave empty if the endpoint needs no auth"></label>
+      <label class="field"><span>Model</span><input id="fModel" placeholder="gemini-2.5-flash"></label>
+      <p class="hint">Works with any OpenAI-compatible <code>/v1/chat/completions</code> endpoint, e.g. a local LLM proxy running on this machine. If the browser blocks the request with a CORS error, serve this file from the same origin as the proxy or enable permissive CORS on it. Grounding and citations require the Gemini provider.</p>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="wipeBtn">Clear this conversation</button>
+      <button class="btn primary" id="saveSettings">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var $=function(s){return document.querySelector(s);};
+
+var SYS='You are SEOCONSOLE, an expert technical-SEO and content-strategy agent. You help with technical audits (indexation, Core Web Vitals, crawl hygiene, structured data), keyword research and intent mapping, on-page optimization, competitor analysis and backlink strategy. Be concrete and actionable: prioritized steps, realistic effort estimates, and exact tool/report names. Prefer short headers and bullet lists. When search results inform a claim, cite them inline as [1][2] matching the sources list. If you need data you cannot see, say exactly what to provide (URL, Search Console access, server logs).';
+
+/* ---------------- demo knowledge ---------------- */
+var DEMO=[
+ {re:/audit|technical|crawl|index|vitals|speed|perform|site:/i,
+  text:'## Technical SEO audit — prioritized checklist\n\nHere is the order I would tackle any site:\n\n1. **Indexation** — compare sitemap against the Search Console Pages report; hunt soft-404s, accidental noindex and canonical conflicts. [1]\n2. **Core Web Vitals** — LCP < 2.5s, INP < 200ms, CLS < 0.1 at p75 on field data, not lab numbers. [2]\n3. **Crawl hygiene** — kill redirect chains, keep non-canonical URLs out of sitemaps, watch 5xx spikes in server logs.\n4. **Structured data** — validate Organization, BreadcrumbList and your entity type with the Rich Results Test. [3]\n5. **Internal linking** — money pages within 3 clicks of home, descriptive anchors, zero orphans.\n\nGive me the URL and stack and I will turn this into a concrete plan with owners and effort estimates.\n\n*Demo response — citations are illustrative samples.*',
+  sources:[
+   {title:'Google Search Central — SEO Starter Guide',uri:'https://developers.google.com/search/docs/fundamentals/seo-starter-guide'},
+   {title:'web.dev — Core Web Vitals',uri:'https://web.dev/articles/vitals'},
+   {title:'Google Rich Results Test',uri:'https://search.google.com/test/rich-results'}]},
+ {re:/keyword|research|cluster|intent/i,
+  text:'## Keyword research framework\n\n1. **Seed list** — 10 to 20 terms across money pages, the problem space, and the words your audience actually uses.\n2. **Expand** — People Also Ask, related searches, competitor footprints, community phrasing (forums, Reddit).\n3. **Map intent** — informational to guides, commercial to comparisons, transactional to product and category pages. [1]\n4. **Cluster** — one page per cluster: a primary query plus 3 to 8 supporting variants.\n5. **Prioritize** — score volume x business value / difficulty; ship quick wins first and revisit quarterly. [2]\n\nExample cluster for a "cold brew coffee subscription": best cold brew subscriptions (commercial), how to store cold brew (informational), cold brew vs iced coffee (informational), subscribe coffee beans online (transactional).\n\n*Demo response — citations are illustrative samples.*',
+  sources:[
+   {title:'Google Keyword Planner',uri:'https://ads.google.com/home/tools/keyword-planner/'},
+   {title:'Google Search Console — Performance report',uri:'https://search.google.com/search-console'}]},
+ {re:/competitor|serp|rival/i,
+  text:'## SERP competitor analysis — 30-minute sprint\n\n1. **Pull the top 5** organic results for the target query; ignore ads and map packs.\n2. **Score each** on depth, freshness, E-E-A-T signals, speed, schema and internal-link depth. [1]\n3. **Gap map** — topics everyone covers (table stakes), only some cover (differentiators), nobody covers (your opening).\n4. **Backlink profile** — common referring domains become your target list; note the authority gap per competitor. [2]\n5. **SERP features** — PAA, video packs, snippets; plan format-specific assets to win them.\n\nDeliverable: a one-sheet per competitor plus a content-gap list ranked by effort-to-impact.\n\n*Demo response — citations are illustrative samples.*',
+  sources:[
+   {title:'Moz — Learn SEO',uri:'https://moz.com/learn/seo'},
+   {title:'Ahrefs — Competitor analysis',uri:'https://ahrefs.com/blog/competitor-analysis/'}]},
+ {re:/backlink|link build|link scheme|off.?page/i,
+  text:'## Backlink strategy that survives algorithm updates\n\n1. **Earn, do not scheme** — spam policies target link exchanges, scaled guest posting and bought links. [1]\n2. **Linkable assets** — original data studies, free tools and definitive guides attract editorial links for years.\n3. **Digital PR** — pitch journalists a real data angle; a single campaign can earn dozens of authority links.\n4. **Broken link building** — find dead resources in your niche and offer your page as the replacement.\n5. **Unlinked mentions** — reclaim existing brand mentions; the fastest wins available.\n\nTrack referring-domain growth monthly, not raw link counts.\n\n*Demo response — citations are illustrative samples.*',
+  sources:[
+   {title:'Google Search Central — Spam policies',uri:'https://developers.google.com/search/docs/essentials/spam-policies'},
+   {title:'Ahrefs — Link building guide',uri:'https://ahrefs.com/blog/link-building/'}]}
+];
+function demoReply(t){
+  for(var i=0;i<DEMO.length;i++){if(DEMO[i].re.test(t)){return {role:'assistant',text:DEMO[i].text,sources:DEMO[i].sources};}}
+  var safe=String(t).replace(/[\\`*]/g,'');
+  var text='Running in **demo mode** — replies are canned until you connect a provider in **Settings**.\n\nOnce connected I can handle questions like:\n\n- technical audit plans for any URL (indexation, Core Web Vitals, schema),\n- keyword clusters with intent mapping,\n- competitor and backlink strategy,\n- live answers with Google citations when the **Gemini provider** is active.\n\nYou asked: "'+safe+'" — open **Settings** to add a Gemini API key (free at aistudio.google.com/apikey) or point at any OpenAI-compatible endpoint.';
+  return {role:'assistant',text:text};
+}
+
+/* ---------------- providers ---------------- */
+function insertMarkers(text,supports){
+  var ins=[],i,s,seg,idxs,label,pos;
+  for(i=0;i<supports.length;i++){
+    s=supports[i];seg=s&&s.segment;
+    if(!seg)continue;
+    idxs=(s.groundingChunkIndices||[]).map(function(x){return x+1;});
+    if(!idxs.length)continue;
+    label='['+idxs.join('][')+']';
+    pos=-1;
+    if(seg.text){pos=text.indexOf(seg.text);if(pos>=0)pos+=seg.text.length;}
+    if(pos<0&&typeof seg.endIndex==='number'&&seg.endIndex>=0&&seg.endIndex<=text.length)pos=seg.endIndex;
+    if(pos<0)continue;
+    ins.push({pos:pos,label:label});
+  }
+  ins.sort(function(a,b){return b.pos-a.pos;});
+  for(i=0;i<ins.length;i++){text=text.slice(0,ins[i].pos)+ins[i].label+text.slice(ins[i].pos);}
+  return text;
+}
+
+async function callGemini(history){
+  if(!settings.geminiKey)throw new Error('No Gemini API key configured. Open Settings and paste one (free at aistudio.google.com/apikey), or switch to Demo mode.');
+  var url='https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='+encodeURIComponent(settings.geminiKey);
+  var body={
+    systemInstruction:{parts:[{text:SYS}]},
+    contents:history.map(function(m){return {role:m.role==='user'?'user':'model',parts:[{text:m.text}]};}),
+    tools:[{google_search:{}}]
+  };
+  var r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok){
+    var d='';
+    try{var j=await r.json();if(j&&j.error&&j.error.message)d=j.error.message;}catch(e){}
+    throw new Error('Gemini API HTTP '+r.status+(d?' — '+d:''));
+  }
+  var j=await r.json();
+  if(j.promptFeedback&&j.promptFeedback.blockReason)throw new Error('Request blocked: '+j.promptFeedback.blockReason);
+  var cand=(j.candidates&&j.candidates[0])||null;
+  if(!cand)throw new Error('Empty response from Gemini');
+  var text=((cand.content&&cand.content.parts)||[]).map(function(p){return p.text||'';}).join('');
+  var gm=cand.groundingMetadata||{};
+  var chunks=(gm.groundingChunks||[]).map(function(c){return {title:(c.web&&c.web.title)||'',uri:(c.web&&c.web.uri)||''};}).filter(function(s){return s.uri;});
+  if(gm.groundingSupports&&gm.groundingSupports.length)text=insertMarkers(text,gm.groundingSupports);
+  if(!text)text='(The model returned an empty response.)';
+  return {role:'assistant',text:text,sources:chunks};
+}
+
+async function callCustom(history){
+  var base=(settings.baseUrl||'').replace(/\/+$/,'');
+  if(!base)throw new Error('No base URL configured for the custom provider. Open Settings and set it.');
+  var url=base+'/chat/completions';
+  var msgs=[{role:'system',content:SYS}].concat(history.map(function(m){return {role:m.role,content:m.text};}));
+  var headers={'Content-Type':'application/json'};
+  if(settings.apiKey)headers['Authorization']='Bearer '+settings.apiKey;
+  var r=await fetch(url,{method:'POST',headers:headers,body:JSON.stringify({model:settings.model||'gemini-2.5-flash',stream:false,messages:msgs})});
+  if(!r.ok){
+    var t='';
+    try{t=await r.text();}catch(e){}
+    throw new Error('Endpoint HTTP '+r.status+(t?' — '+t.slice(0,200):''));
+  }
+  var j=await r.json();
+  var msg=(j.choices&&j.choices[0]&&j.choices[0].message)||null;
+  var text=msg?(typeof msg.content==='string'?msg.content:(Array.isArray(msg.content)?msg.content.map(function(p){return p.text||'';}).join(''):'')):'';
+  if(!text)throw new Error('Empty response from endpoint');
+  return {role:'assistant',text:text};
+}
+
+function route(userText){
+  var c=active();
+  var history=c.messages.map(function(m){return {role:m.role==='user'?'user':'assistant',text:m.text};});
+  if(settings.provider==='gemini')return callGemini(history);
+  if(settings.provider==='custom')return callCustom(history);
+  return Promise.resolve(demoReply(userText));
+}
+
+/* ---------------- markdown-lite renderer ---------------- */
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function escAttr(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');}
+function host(u){try{return new URL(u).hostname.replace(/^www\./,'');}catch(e){return u;}}
+function inline(s,sources){
+  var out=s
+    .replace(/`([^`\n]+)`/g,'<code>$1</code>')
+    .replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>')
+    .replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g,'$1<em>$2</em>')
+    .replace(/\[([^\]\n]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>');
+  out=out.replace(/\[(\d+)\]/g,function(m,n){
+    var src=sources&&sources[+n-1];
+    if(src&&src.uri)return '<a class="cite" href="'+escAttr(src.uri)+'" target="_blank" rel="noopener" title="'+escAttr(src.title||host(src.uri))+'">'+n+'</a>';
+    return '<span class="cite">'+n+'</span>';
+  });
+  return out;
+}
+function md(src,sources){
+  var lines=esc(src).split('\n'),out=[],i=0;
+  while(i<lines.length){
+    var L=lines[i];
+    if(/^```/.test(L)){
+      var buf=[];i++;
+      while(i<lines.length&&!/^```/.test(lines[i])){buf.push(lines[i]);i++;}
+      i++;
+      out.push('<pre><code>'+buf.join('\n')+'</code></pre>');continue;
+    }
+    var hm=L.match(/^(#{1,4})\s+(.*)$/);
+    if(hm){var h=Math.min(hm[1].length+1,5);out.push('<h'+h+'>'+inline(hm[2],sources)+'</h'+h+'>');i++;continue;}
+    if(/^\s*[-*]\s+/.test(L)){
+      var ul=[];
+      while(i<lines.length&&/^\s*[-*]\s+/.test(lines[i])){ul.push(lines[i].replace(/^\s*[-*]\s+/,''));i++;}
+      out.push('<ul>'+ul.map(function(x){return '<li>'+inline(x,sources)+'</li>';}).join('')+'</ul>');continue;
+    }
+    if(/^\s*\d+[.)]\s+/.test(L)){
+      var ol=[];
+      while(i<lines.length&&/^\s*\d+[.)]\s+/.test(lines[i])){ol.push(lines[i].replace(/^\s*\d+[.)]\s+/,''));i++;}
+      out.push('<ol>'+ol.map(function(x){return '<li>'+inline(x,sources)+'</li>';}).join('')+'</ol>');continue;
+    }
+    if(!L.trim()){i++;continue;}
+    var para=[];
+    while(i<lines.length&&lines[i].trim()&&!/^(#{1,4}\s|```|\s*[-*]\s|\s*\d+[.)]\s)/.test(lines[i])){para.push(lines[i]);i++;}
+    out.push('<p>'+inline(para.join(' '),sources)+'</p>');
+  }
+  return out.join('');
+}
+
+/* ---------------- state ---------------- */
+var LS_SET='seoconsole.settings.v1';
+var LS_CONVS='seoconsole.conversations.v1';
+var settings={provider:'demo',geminiKey:'',baseUrl:'http://127.0.0.1:31416/v1',apiKey:'',model:'gemini-2.5-flash'};
+var convs=[],activeId=null,busy=false;
+function loadAll(){
+  try{var s=JSON.parse(localStorage.getItem(LS_SET));if(s)settings=Object.assign(settings,s);}catch(e){}
+  try{var c=JSON.parse(localStorage.getItem(LS_CONVS));if(Array.isArray(c))convs=c;}catch(e){}
+}
+function saveAll(){
+  try{localStorage.setItem(LS_SET,JSON.stringify(settings));localStorage.setItem(LS_CONVS,JSON.stringify(convs));}catch(e){}
+}
+function active(){
+  for(var i=0;i<convs.length;i++){if(convs[i].id===activeId)return convs[i];}
+  return null;
+}
+function newConv(){
+  var c={id:'c'+Date.now()+Math.random().toString(36).slice(2,6),title:'',created:Date.now(),messages:[]};
+  convs.unshift(c);activeId=c.id;saveAll();return c;
+}
+
+/* ---------------- rendering ---------------- */
+var CHIPS=['Technical audit checklist for a new site','Keyword ideas for a cold brew coffee subscription','How do I analyze the top 5 SERP competitors?','Safe backlink strategy for a B2B SaaS blog'];
+function welcomeEl(){
+  var w=document.createElement('div');w.className='welcome';
+  var note=settings.provider==='demo'?'<div class="note"><strong>Demo mode.</strong> Replies are canned examples with illustrative citations. Open <strong>Settings</strong> to connect Gemini (live Google Search grounding) or any OpenAI-compatible endpoint.</div>':'';
+  w.innerHTML='<h2>AI-powered <span class="grad">SEO console</span></h2><p>Technical audits, keyword research, competitor analysis and backlink strategy — with cited sources when a search-connected provider is active.</p>'+note+'<div class="chips">'+CHIPS.map(function(c){return '<button type="button" class="chip">'+esc(c)+'</button>';}).join('')+'</div>';
+  var chips=w.querySelectorAll('.chip');
+  for(var i=0;i<chips.length;i++){
+    (function(btn){btn.onclick=function(){$('#input').value=btn.textContent;$('#input').focus();autoGrow();};})(chips[i]);
+  }
+  return w;
+}
+function sourcesEl(srcs){
+  var d=document.createElement('details');d.className='sources';
+  var s=document.createElement('summary');s.textContent='Sources ('+srcs.length+')';d.appendChild(s);
+  var ol=document.createElement('ol');
+  for(var i=0;i<srcs.length;i++){
+    var li=document.createElement('li');
+    var a=document.createElement('a');
+    a.href=srcs[i].uri;a.target='_blank';a.rel='noopener';
+    a.textContent=(srcs[i].title||host(srcs[i].uri)).slice(0,80);
+    li.appendChild(a);ol.appendChild(li);
+  }
+  d.appendChild(ol);return d;
+}
+function bubble(m){
+  var wrap=document.createElement('div');
+  wrap.className='msg '+m.role+(m.error?' error':'');
+  var head=document.createElement('div');head.className='msg-head';
+  head.textContent=m.role==='user'?'You':'SEOCONSOLE'+(settings.provider==='demo'?' (demo)':'');
+  wrap.appendChild(head);
+  var body=document.createElement('div');body.className='msg-body';
+  body.innerHTML=md(m.text,m.sources);
+  wrap.appendChild(body);
+  if(m.sources&&m.sources.length)wrap.appendChild(sourcesEl(m.sources));
+  return wrap;
+}
+function typingEl(){
+  var wrap=document.createElement('div');wrap.className='msg assistant';
+  var head=document.createElement('div');head.className='msg-head';head.textContent='SEOCONSOLE';
+  var t=document.createElement('span');t.className='typing';
+  t.innerHTML='<span></span><span></span><span></span>';
+  wrap.appendChild(head);wrap.appendChild(t);
+  return wrap;
+}
+function renderMode(){
+  var pill=$('#modePill'),chip=$('#providerChip'),label;
+  if(settings.provider==='gemini'){
+    label=settings.geminiKey?'Gemini + Google Search':'Gemini — key missing';
+    pill.className='mode-pill '+(settings.geminiKey?'ok':'warn');
+    chip.textContent='gemini-2.5-flash';
+  }else if(settings.provider==='custom'){
+    label='Custom · '+(settings.model||'model');
+    pill.className='mode-pill ok';
+    chip.textContent=settings.model||'custom';
+  }else{
+    label='Demo mode';pill.className='mode-pill demo';chip.textContent='demo';
+  }
+  pill.textContent=label;
+}
+function renderChat(){
+  var inner=$('#chatInner'),c=active();inner.innerHTML='';
+  if(!c||!c.messages.length){inner.appendChild(welcomeEl());return;}
+  for(var i=0;i<c.messages.length;i++){inner.appendChild(bubble(c.messages[i]));}
+  $('#chat').scrollTop=$('#chat').scrollHeight;
+}
+function renderHistory(){
+  var el=$('#historyList');el.innerHTML='';
+  if(!convs.length){var e=document.createElement('div');e.className='hist-empty';e.textContent='No conversations yet';el.appendChild(e);return;}
+  for(var i=0;i<convs.length;i++){
+    (function(c){
+      var d=document.createElement('div');
+      d.className='hist-item'+(c.id===activeId?' active':'');
+      d.textContent=c.title||'New conversation';
+      d.title=c.title||'New conversation';
+      d.onclick=function(){activeId=c.id;saveAll();render();closeSidebar();};
+      el.appendChild(d);
+    })(convs[i]);
+  }
+}
+function render(){renderHistory();renderChat();renderMode();}
+
+/* ---------------- settings modal ---------------- */
+function openSettings(){
+  $('#fProvider').value=settings.provider;
+  $('#fGeminiKey').value=settings.geminiKey;
+  $('#fBaseUrl').value=settings.baseUrl;
+  $('#fApiKey').value=settings.apiKey;
+  $('#fModel').value=settings.model;
+  toggleGroups();
+  $('#backdrop').classList.remove('hidden');
+}
+function closeSettings(){$('#backdrop').classList.add('hidden');}
+function toggleGroups(){
+  var p=$('#fProvider').value;
+  $('#gGemini').classList.toggle('hidden',p!=='gemini');
+  $('#gCustom').classList.toggle('hidden',p!=='custom');
+}
+function saveSettingsFromForm(){
+  settings.provider=$('#fProvider').value;
+  settings.geminiKey=$('#fGeminiKey').value.trim();
+  settings.baseUrl=$('#fBaseUrl').value.trim()||'http://127.0.0.1:31416/v1';
+  settings.apiKey=$('#fApiKey').value.trim();
+  settings.model=$('#fModel').value.trim()||'gemini-2.5-flash';
+  saveAll();render();closeSettings();
+}
+
+/* ---------------- sidebar (mobile) ---------------- */
+function openSidebar(){$('#sidebar').classList.add('open');$('#scrim').classList.add('show');}
+function closeSidebar(){$('#sidebar').classList.remove('open');$('#scrim').classList.remove('show');}
+
+/* ---------------- composer ---------------- */
+function autoGrow(){
+  var ta=$('#input');ta.style.height='auto';
+  ta.style.height=Math.min(ta.scrollHeight,160)+'px';
+}
+async function handleSend(){
+  if(busy)return;
+  var ta=$('#input'),t=ta.value.trim();
+  if(!t)return;
+  ta.value='';autoGrow();
+  var c=active()||newConv();
+  if(!c.title)c.title=t.slice(0,44);
+  c.messages.push({role:'user',text:t});
+  saveAll();render();
+  busy=true;
+  var typing=typingEl();
+  $('#chatInner').appendChild(typing);
+  $('#chat').scrollTop=$('#chat').scrollHeight;
+  try{
+    var res=await route(t);
+    c.messages.push(res);
+  }catch(err){
+    c.messages.push({role:'assistant',text:'**Provider error:** '+esc(String(err&&err.message||err)),error:true});
+  }
+  busy=false;
+  saveAll();render();
+}
+
+/* ---------------- init ---------------- */
+loadAll();
+if(!convs.length){newConv();}else if(!active()){activeId=convs[0].id;}
+render();
+
+$('#composer').addEventListener('submit',function(e){e.preventDefault();handleSend();});
+$('#input').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();handleSend();}});
+$('#input').addEventListener('input',autoGrow);
+$('#newChatBtn').addEventListener('click',function(){newConv();render();closeSidebar();});
+$('#settingsBtn').addEventListener('click',function(){closeSidebar();openSettings();});
+$('#closeSettings').addEventListener('click',closeSettings);
+$('#backdrop').addEventListener('click',function(e){if(e.target===this)closeSettings();});
+document.addEventListener('keydown',function(e){
+  if(e.key!=='Escape')return;
+  if(!$('#backdrop').classList.contains('hidden'))closeSettings();
+  closeSidebar();
+});
+$('#fProvider').addEventListener('change',toggleGroups);
+$('#saveSettings').addEventListener('click',saveSettingsFromForm);
+$('#wipeBtn').addEventListener('click',function(){
+  var c=active();if(c){c.messages=[];c.title='';}
+  saveAll();render();closeSettings();
+});
+$('#menuBtn').addEventListener('click',function(){
+  if($('#sidebar').classList.contains('open'))closeSidebar();else openSidebar();
+});
+$('#scrim').addEventListener('click',closeSidebar);
+})();
+</script>
+</body>
+</html>
